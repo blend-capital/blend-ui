@@ -809,7 +809,12 @@ export const WalletProvider: React.FC<React.PropsWithChildren> = ({ children }) 
       try {
         setTxStatus(TxStatus.BUILDING);
         const resp = await fetch(url, { method: 'GET' });
-        const txEnvelopeXDR = await resp.text();
+        if (!resp.ok) {
+          throw new Error(`Faucet request failed (HTTP ${resp.status})`);
+        }
+        const body = (await resp.text()).trim();
+        // The Lambda returns a JSON string. Also accept a raw base64 response.
+        const txEnvelopeXDR = body.startsWith('"') ? JSON.parse(body) : body;
         let transaction = new Transaction(
           xdr.TransactionEnvelope.fromXdr(txEnvelopeXDR, 'base64'),
           network.passphrase
