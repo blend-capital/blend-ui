@@ -2,8 +2,8 @@ declare module '@creit.tech/stellar-wallets-kit/modules/albedo' {
   export * from '@creit.tech/stellar-wallets-kit/esm/sdk/modules/albedo.module.js';
 }
 
-declare module '@creit.tech/stellar-wallets-kit/modules/freighter' {
-  export * from '@creit.tech/stellar-wallets-kit/esm/sdk/modules/freighter.module.js';
+declare module '@creit.tech/stellar-wallets-kit/modules/varial' {
+  export * from '@creit.tech/stellar-wallets-kit/esm/sdk/modules/varial.module.js';
 }
 
 declare module '@creit.tech/stellar-wallets-kit/modules/hana' {

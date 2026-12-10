@@ -38,6 +38,9 @@ type WalletConnectModuleInstance = import('@creit.tech/stellar-wallets-kit').Mod
 };
 
 const WALLET_CONNECT_ID = 'wallet_connect';
+// Freighter was renamed to Varial. Map the old stored id so returning users still auto-connect.
+const LEGACY_FREIGHTER_ID = 'freighter';
+const VARIAL_ID = 'varial';
 
 export interface IWalletContext {
   connected: boolean;
@@ -148,7 +151,7 @@ async function initializeWalletKit(): Promise<WalletKit> {
   const [
     { Networks: WalletKitNetworks, StellarWalletsKit },
     { AlbedoModule },
-    { FreighterModule },
+    { VarialModule },
     { HanaModule },
     { HotWalletModule },
     { LedgerModule },
@@ -159,7 +162,7 @@ async function initializeWalletKit(): Promise<WalletKit> {
   ] = await Promise.all([
     import('@creit.tech/stellar-wallets-kit'),
     import('@creit.tech/stellar-wallets-kit/modules/albedo'),
-    import('@creit.tech/stellar-wallets-kit/modules/freighter'),
+    import('@creit.tech/stellar-wallets-kit/modules/varial'),
     import('@creit.tech/stellar-wallets-kit/modules/hana'),
     import('@creit.tech/stellar-wallets-kit/modules/hotwallet'),
     import('@creit.tech/stellar-wallets-kit/modules/ledger'),
@@ -194,7 +197,7 @@ async function initializeWalletKit(): Promise<WalletKit> {
       selectedWalletId: XBULL_ID,
       modules: [
         new xBullModule(),
-        new FreighterModule(),
+        new VarialModule(),
         new LobstrModule(),
         new AlbedoModule(),
         new HanaModule(),
@@ -220,6 +223,7 @@ export const WalletProvider: React.FC<React.PropsWithChildren> = ({ children }) 
 
   const [connected, setConnected] = useState<boolean>(false);
   const [autoConnect, setAutoConnect] = useLocalStorageState('autoConnectWallet', 'false');
+  const walletId = autoConnect === LEGACY_FREIGHTER_ID ? VARIAL_ID : autoConnect;
   const [loading, setLoading] = useState<boolean>(false);
   const [txStatus, setTxStatus] = useState<TxStatus>(TxStatus.NONE);
   const [txHash, setTxHash] = useState<string | undefined>(undefined);
@@ -246,7 +250,7 @@ export const WalletProvider: React.FC<React.PropsWithChildren> = ({ children }) 
         setTimeout(() => {
           getWalletKit()
             .then((walletKit) => {
-              walletKit.setWallet(autoConnect);
+              walletKit.setWallet(walletId!);
               handleSetWalletAddress();
             })
             .catch((e) => console.error('Unable to initialize wallet kit: ', e));
@@ -274,12 +278,15 @@ export const WalletProvider: React.FC<React.PropsWithChildren> = ({ children }) 
   }
 
   /**
-   * Connect a wallet to the application via the walletKit
+   * Load the address from the selected wallet without prompting the user for access.
+   * If the wallet has not granted access, this fails and the user must click "Connect".
    */
   async function handleSetWalletAddress(): Promise<boolean> {
     try {
       const walletKit = await getWalletKit();
-      const { address: publicKey } = await walletKit.fetchAddress();
+      const { address: publicKey } = await walletKit.selectedModule.getAddress({
+        skipRequestAccess: true,
+      });
       if (publicKey === '' || publicKey == undefined) {
         console.error('Unable to load wallet key: ', publicKey);
         return false;
@@ -885,7 +892,7 @@ export const WalletProvider: React.FC<React.PropsWithChildren> = ({ children }) 
         lastTxHash: txHash,
         lastTxFailure: txFailure,
         txType,
-        walletId: autoConnect,
+        walletId,
         isLoading: loading,
         txInclusionFee,
         connect,
