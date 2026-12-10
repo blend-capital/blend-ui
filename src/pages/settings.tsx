@@ -233,7 +233,7 @@ export default function SettingsPage() {
               value={newHorizonUrl}
               onChange={(e) => setNewHorizonUrl(e.target.value)}
             />
-            {walletId === 'freighter' && (
+            {walletId === 'varial' && (
               <OpaqueButton
                 sx={{ width: '20rem', margin: 'auto' }}
                 palette={{
