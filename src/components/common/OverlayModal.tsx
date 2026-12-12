@@ -28,7 +28,7 @@ export const OverlayModal: React.FC = () => {
     const returnToHomePage = txStatus != TxStatus.FAIL;
     clearLastTx();
 
-    if (returnToHomePage && txType != TxType.PREREQ) {
+    if (returnToHomePage && txType != TxType.PREREQ && router.route !== '/legacy-lp-transfer') {
       if (router.route == '/') {
         router.push({ pathname: '/' });
       } else if (router.route.includes('backstop')) {
