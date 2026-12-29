@@ -420,9 +420,8 @@ export function getRemediationUrl(): string | undefined {
 
 /**
  * Check whether the connected wallet has a remediation payment it still has to claim.
- * Disabled when no remediation site is configured. A failed lookup resolves to
- * "nothing to claim" and is kept like any other answer, so it never blocks or warns
- * in the UI and is not repeated on every page.
+ * Disabled when no remediation site is configured. A lookup that fails is retried
+ * twice; the banner stays hidden while there is no answer.
  * @returns Query result that is true when the wallet has a payment to claim.
  */
 export function useRemediationClaim(): UseQueryResult<boolean, Error> {
@@ -431,23 +430,18 @@ export function useRemediationClaim(): UseQueryResult<boolean, Error> {
   return useQuery({
     staleTime: 60 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
-    retry: false,
+    retry: 2,
     refetchOnWindowFocus: false,
     queryKey: ['remediationClaim', walletAddress],
     enabled: remediationUrl !== undefined && connected && walletAddress !== '',
     queryFn: async () => {
-      try {
-        const res = await fetch(`${remediationUrl}/api/entitlement/${walletAddress}`);
-        if (!res.ok) {
-          return false;
-        }
-        const body = await res.json();
-        // `action_needed` is false once the wallet has nothing left to do on the site
-        return body?.payable === true && body?.action_needed !== false;
-      } catch {
-        // an unreachable site counts as "nothing to claim" and is not asked again while fresh
-        return false;
+      const res = await fetch(`${remediationUrl}/api/entitlement/${walletAddress}`);
+      if (!res.ok) {
+        throw new Error(`Remediation lookup failed: ${res.status}`);
       }
+      const body = await res.json();
+      // `action_needed` is false once the wallet has nothing left to do on the site
+      return body?.payable === true && body?.action_needed !== false;
     },
   });
 }
