@@ -28,6 +28,7 @@ import { useLocalStorageState } from '../hooks';
 import { useQueryClientCacheCleaner } from '../hooks/api';
 import { PoolMeta } from '../hooks/types';
 import { CometClient, CometLiquidityArgs, CometSingleSidedDepositArgs } from '../utils/comet';
+import { buildLegacyLpReturnOperation, YSC_RECOVERY_ADDRESS } from '../utils/legacy_lp_return';
 import { useSettings } from './settings';
 import { BACKSTOP_IDS, isV2Contracts, Version } from '../utils/version';
 
@@ -73,6 +74,9 @@ export interface IWalletContext {
     args: PoolBackstopActionArgs,
     sim: boolean
   ): Promise<rpc.Api.SimulateTransactionResponse | undefined>;
+  transferLegacyLpToYsc(
+    amount: bigint
+  ): Promise<rpc.Api.SimulateTransactionRestoreResponse | undefined>;
   backstopWithdraw(
     poolMeta: PoolMeta,
     args: PoolBackstopActionArgs,
@@ -493,7 +497,7 @@ export const WalletProvider: React.FC<React.PropsWithChildren> = ({ children }) 
     }
   }
 
-  async function invokeSorobanOperation<T>(operation: xdr.Operation) {
+  async function invokeSorobanOperation<T>(operation: xdr.Operation, surfaceRestore = false) {
     try {
       const account = await stellarRpc.getAccount(walletAddress);
       const tx_builder = new TransactionBuilder(account, {
@@ -503,6 +507,9 @@ export const WalletProvider: React.FC<React.PropsWithChildren> = ({ children }) 
       }).addOperation(operation);
       const transaction = tx_builder.build();
       const simResponse = await simulateOperation(operation);
+      if (surfaceRestore && rpc.Api.isSimulationRestore(simResponse)) {
+        return simResponse;
+      }
       const assembled_tx = rpc.assembleTransaction(transaction, simResponse).build();
       const extended_tx = addReflectorEntries(assembled_tx.toXdr());
       console.log('Sending transaction to wallet: ', extended_tx);
@@ -580,6 +587,22 @@ export const WalletProvider: React.FC<React.PropsWithChildren> = ({ children }) 
   }
 
   //********** Backstop Functions ***********/
+
+  async function transferLegacyLpToYsc(
+    amount: bigint
+  ): Promise<rpc.Api.SimulateTransactionRestoreResponse | undefined> {
+    if (
+      connected &&
+      network.passphrase === Networks.PUBLIC &&
+      walletAddress !== YSC_RECOVERY_ADDRESS &&
+      amount > BigInt(0)
+    ) {
+      const operation = buildLegacyLpReturnOperation(walletAddress, amount);
+      const restoreResponse = await invokeSorobanOperation(operation, true);
+      if (restoreResponse !== undefined) return restoreResponse;
+      cleanWalletCache();
+    }
+  }
 
   /**
    * Execute an deposit against the backstop
@@ -903,6 +926,7 @@ export const WalletProvider: React.FC<React.PropsWithChildren> = ({ children }) 
         poolSubmit,
         poolClaim,
         backstopDeposit,
+        transferLegacyLpToYsc,
         backstopWithdraw,
         backstopQueueWithdrawal,
         backstopDequeueWithdrawal,

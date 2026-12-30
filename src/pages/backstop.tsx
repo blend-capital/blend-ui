@@ -11,8 +11,9 @@ import {
   parseResult,
 } from '@blend-capital/blend-sdk';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
-import { Box, Tooltip, Typography } from '@mui/material';
-import { rpc, scValToBigInt, xdr } from '@stellar/stellar-sdk';
+import WarningIcon from '@mui/icons-material/Warning';
+import { Box, IconButton, Tooltip, Typography } from '@mui/material';
+import { Networks, rpc, scValToBigInt, xdr } from '@stellar/stellar-sdk';
 import type { NextPage } from 'next';
 import { useRouter } from 'next/router';
 import { BackstopAPR } from '../components/backstop/BackstopAPR';
@@ -32,6 +33,7 @@ import { TooltipText } from '../components/common/TooltipText';
 import { NotPoolBar } from '../components/pool/NotPoolBar';
 import { PoolExploreBar } from '../components/pool/PoolExploreBar';
 import { PoolHealthBanner } from '../components/pool/PoolHealthBanner';
+import { useSettings } from '../contexts/settings';
 import { useWallet } from '../contexts/wallet';
 import {
   useBackstop,
@@ -50,12 +52,16 @@ import { BACKSTOP_IDS, isV2Contracts, Version } from '../utils/version';
 
 const Backstop: NextPage = () => {
   const router = useRouter();
+  const { network } = useSettings();
   const { connected, walletAddress, backstopClaim, restore } = useWallet();
 
   const { poolId } = router.query;
   const safePoolId = typeof poolId == 'string' && /^[0-9A-Z]{56}$/.test(poolId) ? poolId : '';
 
   const { data: poolMeta, error: poolError } = usePoolMeta(safePoolId);
+  const showLegacyLpTransfer =
+    network.passphrase === Networks.PUBLIC &&
+    (poolMeta?.version === Version.V1 || poolMeta?.version === Version.V2);
   const { data: backstop } = useBackstop(poolMeta?.version);
   const { data: backstopPoolData } = useBackstopPool(poolMeta);
   const { data: userBackstopPoolData } = useBackstopPoolUser(poolMeta);
@@ -437,9 +443,21 @@ const Backstop: NextPage = () => {
             paddingTop: '12px',
           }}
         >
-          <Typography variant="body2" sx={{ margin: '6px' }}>
-            Your BLND-USDC LP Token Balance
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px', margin: '6px' }}>
+            <Typography variant="body2">Your BLND-USDC LP Token Balance</Typography>
+            {showLegacyLpTransfer && (
+              <Tooltip
+                title="These are legacy Comet V1 LP tokens. Please withdraw them from the backstop and transfer them to YSC to support remediation efforts."
+                placement="top"
+                enterTouchDelay={0}
+                describeChild
+              >
+                <IconButton aria-label="Legacy LP remediation" size="small" sx={{ padding: '2px' }}>
+                  <WarningIcon color="warning" fontSize="inherit" />
+                </IconButton>
+              </Tooltip>
+            )}
+          </Box>
           <Box
             sx={{
               width: SectionSize.FULL,
@@ -489,10 +507,14 @@ const Backstop: NextPage = () => {
             </LinkBox>
             <LinkBox
               sx={{ width: SectionSize.TILE }}
-              to={{ pathname: '/backstop-deposit', query: { poolId: poolId } }}
+              to={
+                showLegacyLpTransfer
+                  ? { pathname: '/legacy-lp-transfer' }
+                  : { pathname: '/backstop-deposit', query: { poolId } }
+              }
             >
               <OpaqueButton palette={theme.palette.backstop} sx={{ width: '100%', padding: '6px' }}>
-                Backstop Deposit
+                {showLegacyLpTransfer ? 'Transfer to YSC' : 'Backstop Deposit'}
               </OpaqueButton>
             </LinkBox>
           </Box>
