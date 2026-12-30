@@ -403,6 +403,50 @@ export function useHorizonAccount(
 }
 
 /**
+ * The base URL of the remediation site, or undefined when it is not configured.
+ * Read from `NEXT_PUBLIC_REMEDIATION_URL`; anything that is not an https URL is ignored.
+ */
+export function getRemediationUrl(): string | undefined {
+  const raw = process.env.NEXT_PUBLIC_REMEDIATION_URL;
+  if (!raw) return undefined;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:') return undefined;
+    return url.origin + url.pathname.replace(/\/+$/, '');
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Check whether the connected wallet has a remediation payment it still has to claim.
+ * Disabled when no remediation site is configured. A lookup that fails is retried
+ * twice; the banner stays hidden while there is no answer.
+ * @returns Query result that is true when the wallet has a payment to claim.
+ */
+export function useRemediationClaim(): UseQueryResult<boolean, Error> {
+  const { walletAddress, connected } = useWallet();
+  const remediationUrl = getRemediationUrl();
+  return useQuery({
+    staleTime: 60 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    retry: 2,
+    refetchOnWindowFocus: false,
+    queryKey: ['remediationClaim', walletAddress],
+    enabled: remediationUrl !== undefined && connected && walletAddress !== '',
+    queryFn: async () => {
+      const res = await fetch(`${remediationUrl}/api/entitlement/${walletAddress}`);
+      if (!res.ok) {
+        throw new Error(`Remediation lookup failed: ${res.status}`);
+      }
+      const body = await res.json();
+      // `action_needed` is false once the wallet has nothing left to do on the site
+      return body?.payable === true && body?.action_needed !== false;
+    },
+  });
+}
+
+/**
  * Fetch the token balance for the given token ID and connected wallet.
  * Will use the Horizon account data if available.
  * @param tokenId - The token ID
